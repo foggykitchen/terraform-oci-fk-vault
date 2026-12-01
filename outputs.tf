@@ -56,3 +56,15 @@ output "secrets" {
     }
   }
 }
+
+output "vault_replica" {
+  description = "Vault replica region, shared Vault/key OCIDs, endpoints and status; null when disabled."
+  value = var.replica_region == null ? null : {
+    region              = oci_kms_vault_replication.this[0].replica_region
+    vault_id            = oci_kms_vault.this.id
+    key_ids             = { for name, key in oci_kms_key.this : name => key.id }
+    crypto_endpoint     = oci_kms_vault_replication.this[0].crypto_endpoint
+    management_endpoint = oci_kms_vault_replication.this[0].management_endpoint
+    status              = oci_kms_vault_replication.this[0].vault_replica_status
+  }
+}

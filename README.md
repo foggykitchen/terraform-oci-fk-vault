@@ -25,6 +25,7 @@ The module creates:
 - One OCI Vault
 - One or more OCI KMS keys, software-protected by default for cost-conscious labs
 - Optional OCI Vault secrets
+- Optional cross-region Vault/MEK replication and secret replication configuration
 - Optional key auto-rotation settings
 - Optional secret rotation, generation, and rule blocks
 
@@ -47,6 +48,8 @@ terraform-oci-fk-vault/
 ├── examples/
 │   ├── 01_basic_vault/
 │   ├── 02_vault_with_secret_and_workload/
+│   ├── 03_vault_and_mek_replication/
+│   ├── 04_secret_replication/
 │   └── README.md
 ├── main.tf
 ├── inputs.tf
@@ -58,7 +61,7 @@ terraform-oci-fk-vault/
 
 All examples demonstrate incremental OCI Vault patterns, starting from a basic Vault and progressing to workload composition.
 
-The `v0.1.0` release intentionally focuses on single-region OCI Vault patterns.
+Cross-region examples cover Vault/MEK replication and independent secret replication.
 
 ---
 
@@ -110,10 +113,10 @@ module "vault" {
 }
 ```
 
-For real credentials, pass `secrets` through a sensitive variable source and keep state storage protected.
+For real credentials, pass `secret_contents` through a sensitive variable source and keep state storage protected.
 
 The examples keep the Vault type at the module default, `DEFAULT`, so labs do not create costly OCI Virtual Private Vaults.
-The examples also keep KMS keys at the module default, `SOFTWARE`, rather than HSM-backed keys.
+All examples use `SOFTWARE` keys. Examples 03 and 04 explicitly set `DEFAULT` Vaults and `SOFTWARE` keys to preserve the cost-conscious configuration.
 
 ---
 
@@ -125,6 +128,7 @@ The examples also keep KMS keys at the module default, `SOFTWARE`, rather than H
 | `compartment_ocid` | `string` | yes | Compartment OCID |
 | `vault_type` | `string` | no | `DEFAULT` or `VIRTUAL_PRIVATE` |
 | `vault_time_of_deletion` | `string` | no | Optional RFC3339 Vault deletion timestamp |
+| `replica_region` | `string` | no | Vault/MEK destination region; `null` disables replication |
 | `keys` | `map(object)` | no | KMS keys to create in the Vault |
 | `external_key_ids` | `map(string)` | no | Existing key OCIDs addressable by secret `key_name` |
 | `secrets` | `map(object)` | no | Vault secrets to create |
@@ -169,6 +173,14 @@ secrets = map(object({
   stage                    = optional(string, "CURRENT")
   enable_auto_generation   = optional(bool, false)
   metadata                 = optional(map(string), {})
+  replication_config         = optional(object({
+    is_write_forward_enabled = optional(bool, false)
+    replication_targets = list(object({
+      target_key_id   = string
+      target_region   = string
+      target_vault_id = string
+    }))
+  }))
   rotation_config            = optional(object({ ... }))
   secret_generation_context  = optional(object({ ... }))
   secret_rules               = optional(list(object({ ... })), [])
@@ -197,6 +209,7 @@ secret_contents = {
 
 | Name | Description |
 |------|-------------|
+| `vault_replica` | Destination region, shared Vault/key OCIDs, endpoints and status; null when disabled |
 | `vault_id` | OCI Vault OCID |
 | `vault_name` | OCI Vault display name |
 | `vault_type` | OCI Vault type |
@@ -243,3 +256,27 @@ OCI provider 6.x, 7.x and 8.x are no longer supported. Upgrade all composed modu
 Every embedded example is covered by a plan-only mocked test. CI uses OpenTofu 1.11.6 and exact OCI 9.12.1. Mocked plans verify configuration and expressions; they do not verify tenancy permissions, regional availability or service limits.
 
 Run the same checks locally with `python3 scripts/oci9_check.py --root .` (or an example path). The helper materializes synthetic IDs in a temporary copy. For unpublished integration branches only, `OCI9_ALLOW_UNRELEASED=1` permits an explicitly logged fallback from the proposed tag to `oci-provider-9`; released tags always take precedence. `--modules-dir /path/to/checkouts` tests local migrated dependencies.
+
+## Cross-region replication
+
+Set `replica_region` to manage one Vault replica using the source-region provider.
+OCI replicates the Vault and its MEKs; their OCIDs are preserved, while endpoints are regional.
+Use `vault_replica.crypto_endpoint` for destination cryptographic operations.
+The replica is not a separately managed Vault/key module. Removing the setting deletes the replica;
+changing the region replaces it. Do not use `create_before_destroy` because OCI permits one destination.
+
+The module checks the service's `is_vault_replicable` flag, allowing supported `DEFAULT` Vaults
+as well as `VIRTUAL_PRIVATE`. Older `DEFAULT` Vaults may not qualify. The provider resource's
+older documentation mentions private Vaults only; current service documentation and the 9.12.1
+resource implementation support capability-based validation. This has not been live-tested here.
+See [Oracle Vault replication](https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/replicatingvaults.htm)
+and [example 03](examples/03_vault_and_mek_replication/README.md).
+
+Secret replication is configured separately through `secrets[*].replication_config` (the OCI
+provider name, not `replication_policy`). It targets a Vault and symmetric key in each destination;
+it does not require Vault/MEK replication. The default service quota is three targets, with higher
+quotas requiring an override; the module does not hard-code that quota. See
+[the provider contract](https://docs.oracle.com/en-us/iaas/tools/terraform-provider-oci/latest/docs/r/vault_secret.html)
+and [example 04](examples/04_secret_replication/README.md).
+
+Existing configurations remain single-region when these optional inputs are omitted.

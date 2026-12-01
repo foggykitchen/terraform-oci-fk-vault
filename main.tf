@@ -16,6 +16,20 @@ resource "oci_kms_vault" "this" {
   time_of_deletion = var.vault_time_of_deletion
 }
 
+resource "oci_kms_vault_replication" "this" {
+  count = var.replica_region == null ? 0 : 1
+
+  vault_id       = oci_kms_vault.this.id
+  replica_region = var.replica_region
+
+  lifecycle {
+    precondition {
+      condition     = oci_kms_vault.this.is_vault_replicable
+      error_message = "The source Vault does not support cross-region replication. Use a replicable Vault."
+    }
+  }
+}
+
 resource "oci_kms_key" "this" {
   for_each = var.keys
 
@@ -79,6 +93,23 @@ resource "oci_vault_secret" "this" {
       generation_type     = secret_generation_context.value.generation_type
       passphrase_length   = secret_generation_context.value.passphrase_length
       secret_template     = secret_generation_context.value.secret_template
+    }
+  }
+
+  dynamic "replication_config" {
+    for_each = each.value.replication_config == null ? [] : [each.value.replication_config]
+
+    content {
+      is_write_forward_enabled = replication_config.value.is_write_forward_enabled
+
+      dynamic "replication_targets" {
+        for_each = replication_config.value.replication_targets
+        content {
+          target_key_id   = replication_targets.value.target_key_id
+          target_region   = replication_targets.value.target_region
+          target_vault_id = replication_targets.value.target_vault_id
+        }
+      }
     }
   }
 
