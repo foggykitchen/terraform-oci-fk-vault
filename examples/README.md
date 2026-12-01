@@ -14,6 +14,9 @@ These examples are part of the **[FoggyKitchen.com training ecosystem](https://f
 | 01 | **Basic Vault** | OCI Vault, AES KMS key, baseline key management |
 | 02 | **Private Vault Access with Secret and Workload** | Vault secret, private workload subnet, Service Gateway path to OCI services, instance-principal IAM with `terraform-oci-fk-policy`, `terraform-oci-fk-vcn`, `terraform-oci-fk-nsg`, `terraform-oci-fk-compute` integration |
 
+| 03 | [Vault and MEK replication](03_vault_and_mek_replication/README.md) | One source Vault, replicated software-protected MEK, regional endpoints |
+| 04 | [Secret replication](04_secret_replication/README.md) | Two regional Vaults, provider alias, `replication_config` |
+
 ---
 
 ## How to Use

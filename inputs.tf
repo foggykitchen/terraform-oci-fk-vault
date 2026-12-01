@@ -93,6 +93,14 @@ variable "secrets" {
     stage                  = optional(string, "CURRENT")
     enable_auto_generation = optional(bool, false)
     metadata               = optional(map(string), {})
+    replication_config = optional(object({
+      is_write_forward_enabled = optional(bool, false)
+      replication_targets = list(object({
+        target_key_id   = string
+        target_region   = string
+        target_vault_id = string
+      }))
+    }))
     rotation_config = optional(object({
       is_scheduled_rotation_enabled = optional(bool)
       rotation_interval             = optional(string)
@@ -134,6 +142,20 @@ variable "secrets" {
     ])
     error_message = "Only BASE64 secret content is currently supported by OCI Vault."
   }
+
+  validation {
+    condition = alltrue([
+      for secret in values(var.secrets) : secret.replication_config == null ? true : (
+        length(secret.replication_config.replication_targets) > 0 &&
+        length(distinct([for target in secret.replication_config.replication_targets : target.target_region])) == length(secret.replication_config.replication_targets) &&
+        alltrue([for target in secret.replication_config.replication_targets : alltrue([
+          for value in [target.target_key_id, target.target_region, target.target_vault_id] : try(length(trimspace(value)) > 0, false)
+        ])])
+      )
+    ])
+    error_message = "Secret replication requires at least one target, unique target regions, and nonempty key, region and Vault values."
+  }
+
 }
 
 variable "secret_contents" {
@@ -153,4 +175,15 @@ variable "freeform_tags" {
   type        = map(string)
   description = "Freeform tags applied to all resources created by the module."
   default     = {}
+}
+
+variable "replica_region" {
+  type        = string
+  description = "Optional destination region for Vault and MEK replication in the same realm. Null disables replication. The source Vault must be replicable."
+  default     = null
+
+  validation {
+    condition     = var.replica_region == null ? true : length(trimspace(var.replica_region)) > 0
+    error_message = "replica_region must be null or a nonempty region name."
+  }
 }

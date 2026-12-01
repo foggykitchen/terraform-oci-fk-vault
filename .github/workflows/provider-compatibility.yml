@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        root: ["examples/01_basic_vault", "examples/02_vault_with_secret_and_workload", "."]
+        root: ["examples/01_basic_vault", "examples/02_vault_with_secret_and_workload", "examples/03_vault_and_mek_replication", "examples/04_secret_replication", "."]
     env:
       TF_IN_AUTOMATION: "1"
       TF_INPUT: "0"
