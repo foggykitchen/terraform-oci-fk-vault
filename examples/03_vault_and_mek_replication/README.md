@@ -29,22 +29,7 @@ Data Guard, workload failover or a standby database's encryption.
 
 ---
 
-## IAM and lifecycle
-
-The deploying principal needs Vault/key and IAM policy management permissions in the selected compartment.
-The example creates `fk_vault_replication_policy`, granting `keymanagementservice`
-`manage vaults` only in that compartment, as documented by
-[Oracle](https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/replicatingvaults.htm#Required_IAM_Policy).
-The reusable Vault module does not create IAM; `policy.tf` composes it at example level.
-The Vault module depends on this policy so it is retained until Vault cleanup completes.
-This example uses the tenancy home region as `region` for IAM writes (Frankfurt in the lab).
-IAM propagation can delay replication even after policy creation.
-
-Set `replica_region = null` in the module call to remove replication. Changing its region
-replaces the replica. OCI allows one replica per source Vault; retain keys needed by encrypted
-workloads and backups before removing resources.
-
-## Run
+## Deployment Steps
 
 Supply the usual OCI API-key authentication variables (`tenancy_ocid`, `user_ocid`,
 `fingerprint`, `private_key_path`), `compartment_ocid`, `region` and `replica_region`.
@@ -58,6 +43,23 @@ tofu plan
 tofu apply
 ```
 
+---
+
+## Runtime Notes
+
+### IAM Authorization
+
+The deploying principal needs Vault/key and IAM policy management permissions in the selected compartment.
+The example creates `fk_vault_replication_policy`, granting `keymanagementservice`
+`manage vaults` only in that compartment, as documented by
+[Oracle](https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Tasks/replicatingvaults.htm#Required_IAM_Policy).
+The reusable Vault module does not create IAM; `policy.tf` composes it at example level.
+The Vault module depends on this policy so it is retained until Vault cleanup completes.
+This example uses the tenancy home region as `region` for IAM writes (Frankfurt in the lab).
+IAM propagation can delay replication even after policy creation.
+
+### Replication Readiness
+
 These examples reference the local module (`../..`) so they exercise this checkout.
 Mocked compatibility tests use OCI 9.12.1. A live deployment on 2026-12-01 used OCI
 provider 9.15.0, with Frankfurt as primary and Amsterdam as replica. After adding the
@@ -65,17 +67,12 @@ compartment-scoped KMS service policy, replica creation completed in 1 minute 36
 Direct reads against Amsterdam confirmed the replica Vault was `ACTIVE` / `DEFAULT` and
 `fk-replicated-MEK` was `ENABLED` / `SOFTWARE` / AES-256; both reported `is_primary = false`.
 Cryptographic operations and failover have not been live-tested in this example.
-A live destroy on 2026-12-01 completed successfully for all four managed resources:
-replica removal took 1 minute 3 seconds, Vault deletion scheduling took 54 seconds,
-and the IAM policy was removed afterward. OpenTofu state was empty after cleanup;
-source Vault/key deletion remains subject to OCI retention.
 
 Creating the replication request is not sufficient proof of readiness. The provider waits
 for replica status `CREATED`; then verify the Vault and key in the destination region before
 using them or taking screenshots. Creation time varies; do not rely on a fixed sleep.
 Protect state and plans. Remove replicas while both regional Vaults and keys remain available,
 and account for OCI scheduled-deletion retention when cleaning up source resources.
-
 
 ---
 
@@ -153,3 +150,50 @@ Verify that `fk_vault_replication_policy` is Active and grants the
 `keymanagementservice` service permission to manage Vaults only in the selected
 compartment. This is a service-principal policy; no workload dynamic group is
 created by this example.
+
+---
+
+## Cleanup
+
+To remove all resources created by this example:
+
+```bash
+tofu destroy
+```
+
+Set `replica_region = null` in the module call to remove replication. Changing its region
+replaces the replica. OCI allows one replica per source Vault; retain keys needed by encrypted
+workloads and backups before removing resources.
+
+A live destroy on 2026-12-01 completed successfully for all four managed resources:
+replica removal took 1 minute 3 seconds, Vault deletion scheduling took 54 seconds,
+and the IAM policy was removed afterward. OpenTofu state was empty after cleanup;
+source Vault/key deletion remains subject to OCI retention.
+
+---
+
+## Summary
+
+This example demonstrates:
+
+- How to replicate a **DEFAULT OCI Vault** and its **SOFTWARE MEK** across regions
+- How to authorize the KMS service with a compartment-scoped IAM policy
+- How to verify replica readiness and shared key versions in the destination region
+- How replica removal differs from scheduled source Vault and key deletion
+
+---
+
+## Learn More
+
+Visit [FoggyKitchen.com](https://foggykitchen.com/) for OCI, multicloud, and Terraform/OpenTofu learning resources.
+
+---
+
+## License
+
+Licensed under the **Universal Permissive License (UPL), Version 1.0**.
+See [LICENSE](../../LICENSE) for more details.
+
+---
+
+© 2026 [FoggyKitchen.com](https://foggykitchen.com) - Cloud. Code. Clarity.
